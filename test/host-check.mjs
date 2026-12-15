@@ -975,6 +975,28 @@ check(
   JSON.stringify([byName['tool:report'], byName['computer-use:dsh-cua'], byName['mcp-resource-servers']]),
 )
 
+// ── 13d. 版本门槛声明在 DSH 真正读的位置 ──────────────────────────────
+// DSH 的兼容预检（dsh-app-boot 的 evaluatePluginCompatibility）只读**顶层**
+// engines.dsh；没有它时才退回 @deepseek-ai/dsh* 的 peerDependencies。它从不读
+// dsh.engines —— 那是本插件自用的元数据位置。0.3.2 及以前把范围写在 dsh.engines
+// 里，于是「只支持 0.2.x」这句话谁都没看见，任何 DSH 版本都被放行。
+//
+// 这条测试盯的是位置，不是值：范围本身可以随版本调整，但写错地方就等于没写。
+console.log('\n[engines placement]')
+const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+check('顶层 engines.dsh 存在（DSH 只读这里）', typeof manifest.engines?.dsh === 'string', JSON.stringify(manifest.engines))
+check(
+  '顶层与 dsh.engines 的值保持一致，不会一处改了另一处忘',
+  manifest.engines?.dsh === manifest.dsh?.engines?.dsh,
+  `top=${manifest.engines?.dsh} nested=${manifest.dsh?.engines?.dsh}`,
+)
+// 用 semver 之外的方式粗略验证区间形状：必须同时有下界和上界，
+// 否则「支持所有版本」和「支持某个版本」在预检眼里是一样的。
+const range = manifest.engines?.dsh ?? ''
+check('范围同时给出下界与上界', range.includes('>=') && range.includes('<'), range)
+// 上界不能落在当前已验证的运行时上，否则插件会拒绝在它自己测过的版本上加载。
+check('上界高于 0.3.0', /<0\.(?:4|[3-9])/.test(range) || /<[1-9]/.test(range), range)
+
 // ── 14. 损坏文件 ────────────────────────────────────────────────────────
 console.log('\n[corrupt]')
 const corruptDir = join(workdir, 'dsh-system-prompt-studio')

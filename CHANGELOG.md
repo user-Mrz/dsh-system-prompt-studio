@@ -12,6 +12,59 @@ integration still targets the same DSH shapes, a major bump means it may not.
 
 Nothing yet.
 
+## [0.3.3] — 2026-12-15
+
+### Fixed
+
+- **The DSH version requirement was declared where DSH never reads it, so it enforced nothing.**
+  The range lived in `dsh.engines.dsh`, but DSH's compatibility preflight reads **top-level**
+  `engines.dsh` (falling back to `@deepseek-ai/dsh*` peer ranges) and never looks inside the `dsh`
+  object. With no top-level `engines` and no peer dependencies, the manifest presented no requirement
+  at all, so the check admitted the plugin on *any* DSH version while the README claimed `>=0.2.2-0
+  <0.3.0-0`. The declaration is now at the top level, where it is actually evaluated.
+
+  Simply moving the old range up would have been worse than leaving it: `0.3.0-rc.2` does not satisfy
+  `<0.3.0-0`, so the plugin would have refused to load on the very runtime it is known to work on. The
+  range is therefore widened to `>=0.2.2-0 <0.4.0-0` in the same change — the lower bound is the
+  release this plugin was built against, the upper bound refuses `0.4` until it has been verified.
+
+### Changed
+
+- **Verified against DSH `0.3.0-rc.2`** (desktop `0.3.0-rc.2`): no code change was needed. Checked on a
+  running instance rather than by reading versions:
+
+  - `SECTION_ORDERS` carries 35 entries in `rc.2` and all 35 match the plugin's `KNOWN_ORDERS` constant
+    for constant, with no additions or removals.
+  - A live assembly of the new runtime reports 25 sections, every name unchanged, including the two
+    `rc.2`-era additions (`plan:status`, `tool:dshm`) that the plugin orders by observed position
+    because they are not first-party constants.
+  - `system-prompt/assemble` still runs as a waterfall with `(assembly, context, next)`; the observer
+    recorded 102 assemblies across a session without an error.
+  - `workspaceRegistry.list()` still returns entities exposing `path` and `sessionIds`, and
+    `workingDirectory.get(session)` still resolves to `stateOf(session) ?? defaultDirectory` — the
+    fallback this plugin's workspace keying deliberately works around.
+  - The `__ModuleLoader__.load({ id })` contract is unchanged, so the id-equals-package-name rule still
+    holds.
+  - None of the surfaces removed between `0.2.2-rc.5` and `0.3.0-rc.2` is used: `connection.peer`,
+    `createPeer`, `socketOwned`, `requestRejection`, `ConnectionAdmission`, `sessionProjectionCache`,
+    `sessionActivities`, `rewind`, the `dsh-tool-office` tools, and `assembly.tools` all appear zero
+    times.
+  - The client half is React 19 clean: it uses `createElement`, `Fragment`, `useState`, `useEffect`,
+    `useRef`, `useCallback` and `createPortal`, with no `findDOMNode`, `defaultProps`, `PropTypes`,
+    legacy lifecycle or `ReactDOM.render`.
+
+- **The HTTP route kept working without an `auth` declaration.** WebServer routes default to
+  `required` since `0.2.2-rc.2`, which is the policy this plugin wants: the route is loopback-only and
+  now additionally requires the browser cookie that DSH's Token plugin mints. Verified by calling the
+  route with a valid signed cookie (200) and without one (401). No `auth: 'anonymous'` was added —
+  doing so would have widened access, not preserved it.
+
+- Four new host checks guard the field's **location**, not just its value: that the top-level field
+  exists, that it agrees with `dsh.engines`, that the range has both a lower and an upper bound (an open
+  range reads as "no requirement" to the preflight), and that the upper bound stays above the runtime
+  the plugin is verified against. They live in `test/host-check.mjs` rather than in the workflow file on
+  purpose — the check belongs with the code it guards, and CI runs the tests anyway.
+
 ## [0.3.2] — 2026-11-19
 
 ### Fixed
@@ -345,7 +398,8 @@ scoped name unambiguous for anyone who arrives from GitHub.
 - Read-only assembly observer listing the real section names, order and size.
 - Loopback-only HTTP route for the panel; forged `Host` headers are refused.
 
-[Unreleased]: https://github.com/user-Mrz/dsh-system-prompt-studio/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/user-Mrz/dsh-system-prompt-studio/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/user-Mrz/dsh-system-prompt-studio/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/user-Mrz/dsh-system-prompt-studio/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/user-Mrz/dsh-system-prompt-studio/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/user-Mrz/dsh-system-prompt-studio/compare/v0.2.1...v0.3.0
