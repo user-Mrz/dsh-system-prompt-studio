@@ -370,6 +370,23 @@ check('__internals 不再暴露 runtime 对象', hostModule.__internals.runtime 
 check('__internals.readRuntime 是函数', typeof hostModule.__internals.readRuntime === 'function')
 check('测试钩子默认关闭', hostModule.__internals.testHook() === undefined)
 
+// ── allowComplete=false 不得锁死 append/replace 的保存按钮 ──────────────
+console.log('\n[allowComplete save guard]')
+const completeOkMatch = clientSource.match(/const completeOk = ([^\n;]+)/)
+check('找到 completeOk 计算式', completeOkMatch !== null)
+const evalCompleteOk = new Function(
+  'blocked',
+  'mode',
+  'ack',
+  `return Boolean(${completeOkMatch ? completeOkMatch[1] : 'false'})`,
+)
+check('allowComplete=false + append 可保存', evalCompleteOk({ complete: true }, 'append', false) === true)
+check('allowComplete=false + replace 可保存', evalCompleteOk({ complete: true }, 'replace', false) === true)
+check('allowComplete=false + complete 即使勾选确认也禁保存', evalCompleteOk({ complete: true }, 'complete', true) === false)
+check('allowComplete=true + complete 未勾选确认禁保存', evalCompleteOk({ complete: false }, 'complete', false) === false)
+check('allowComplete=true + complete 勾选确认可保存', evalCompleteOk({ complete: false }, 'complete', true) === true)
+check('onSave 兜底同时拦 blocked.complete', clientSource.includes("if (mode === 'complete' && (blocked.complete || !ack)) return"))
+
 // ── 收尾 ────────────────────────────────────────────────────────────────
 console.log('')
 if (failures === 0) {
